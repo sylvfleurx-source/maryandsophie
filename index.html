@@ -1,0 +1,624 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Mary's & Sophie's Hangout Tracker 🌸</title>
+
+<!-- ============================================================= -->
+<!--  SETUP: only ONE key needed, and it's free with no credit card.-->
+<!--  OAUTH_CLIENT_ID -> Google OAuth Client ID (Web application)    -->
+<!--  for writing events to your Google Calendar. The MAP is free    -->
+<!--  OpenStreetMap — no key, no billing, nothing to pay.            -->
+<!--  See SETUP-NOTES.md for the 5-minute setup.                     -->
+<!-- ============================================================= -->
+<script>
+  const CONFIG = {
+    OAUTH_CLIENT_ID: "PASTE_YOUR_OAUTH_CLIENT_ID_HERE",
+    DEFAULT_CENTER:  { lat: 40.7400, lng: -73.9800 }, // NYC
+    DEFAULT_ZOOM:    12,
+    EVENT_HOURS:     2,
+    NYC_VIEWBOX:     "-74.30,40.95,-73.65,40.48" // bias search to NYC (lon/lat)
+  };
+
+  // OPTIONAL shared list: paste your free Firebase config (no credit card needed)
+  // so you + Mary edit ONE synced list. Leave as-is to just save on this device.
+  // See SETUP-NOTES.md for the 3-minute Firebase setup. (apiKey here is NOT secret.)
+  const FIREBASE = {
+    apiKey:      "PASTE_FIREBASE_API_KEY",
+    authDomain:  "PASTE_PROJECT.firebaseapp.com",
+    databaseURL: "PASTE_FIREBASE_DATABASE_URL",
+    projectId:   "PASTE_PROJECT_ID"
+  };
+
+  // Mary's starter list — geocoded automatically the first time (when no pins yet).
+  // res classes: "res" = book ahead (pink) · "walk" = walk-in (mint) · "unsure" = call/maybe (lilac)
+  const SEED = [
+    {q:"Conservatory Garden Central Park New York", name:"Conservatory Garden", ig:"https://www.instagram.com/reel/DXu3PzVEWlK/", category:"Garden", resLabel:"Walk-in (free)", resCls:"walk"},
+    {q:"Maison Premiere Brooklyn", name:"Maison Premiere", ig:"https://www.instagram.com/reel/DY18MpzxFEW/", category:"Bar / Oyster", resLabel:"Reservation recommended", resCls:"res"},
+    {q:"Palma restaurant West Village New York", name:"Palma", ig:"https://www.instagram.com/reel/DY18MpzxFEW/", category:"Restaurant", resLabel:"Reservation recommended", resCls:"res"},
+    {q:"Cafe Mulberry New York", name:"Cafe Mulberry", ig:"https://www.instagram.com/reel/DY18MpzxFEW/", category:"Cafe", resLabel:"Walk-in", resCls:"walk"},
+    {q:"Milk and Roses Greenpoint Brooklyn", name:"Milk and Roses", ig:"https://www.instagram.com/reel/DY18MpzxFEW/", category:"Bistro", resLabel:"Call ahead", resCls:"unsure"},
+    {q:"Major Elle cafe New York", name:"Major Elle", ig:"https://www.instagram.com/reel/DY18MpzxFEW/", category:"Cafe", resLabel:"Walk-in", resCls:"walk"},
+    {q:"Borgo restaurant New York", name:"Borgo", ig:"https://www.instagram.com/reel/DY18MpzxFEW/", category:"Restaurant", resLabel:"Reservation recommended", resCls:"res"},
+    {q:"Cafe Mado Brooklyn", name:"Cafe Mado", ig:"https://www.instagram.com/reel/DY18MpzxFEW/", category:"Cafe", resLabel:"Walk-in", resCls:"walk"},
+    {q:"Elizabeth Street Garden New York", name:"Elizabeth Street Garden", ig:"https://www.instagram.com/reel/DV9r6HGkpOd/", category:"Garden", resLabel:"Walk-in (free)", resCls:"walk"},
+    {q:"6BC Botanical Garden New York", name:"6BC Botanical Garden", ig:"https://www.instagram.com/reel/DV9r6HGkpOd/", category:"Garden", resLabel:"Walk-in (limited hrs)", resCls:"walk"},
+    {q:"Riverside Park New York", name:"Riverside Park", ig:"https://www.instagram.com/reel/DV9r6HGkpOd/", category:"Park", resLabel:"Walk-in (free)", resCls:"walk"},
+    {q:"Greenwood Gardens Short Hills New Jersey", name:"Greenwood Gardens (NJ)", ig:"https://www.instagram.com/reel/DZduJieuJch/", category:"Garden", resLabel:"Tickets — book ahead", resCls:"res"},
+    {q:"Metrograph cinema New York", name:"Metro Cinema", ig:"https://www.instagram.com/reel/DXZR0cjgVGk/", category:"Cinema", resLabel:"Buy tickets", resCls:"walk"},
+    {q:"Onieal's Grand Street New York", name:"Onieal's", ig:"https://www.instagram.com/reel/DZiKA0lGhgf/", category:"Bar / Restaurant", resLabel:"Walk-in (table? call)", resCls:"unsure"},
+    {q:"Woodland Village shops New Jersey", name:"Woodland Village Shops (NJ)", ig:"https://www.instagram.com/reel/DYr1CbfRQ_o/", category:"Shopping", resLabel:"Walk-in", resCls:"walk"},
+    {q:"The Golden Swan New York", name:"The Golden Swan", ig:"https://www.instagram.com/reel/DZnDRqXCLL6/", category:"Brunch", resLabel:"Reservation recommended", resCls:"res"},
+    {q:"Oheka Castle Huntington New York", name:"Oheka Castle", ig:"https://www.instagram.com/reel/DZvihCGuNzy/", category:"Brunch / Castle", resLabel:"Reservation needed", resCls:"res"},
+    {q:"Suffolk County Vanderbilt Museum Centerport New York", name:"Vanderbilt Museum & Planetarium", ig:"https://www.instagram.com/reel/DYMztisuNWT/", category:"Museum (LI)", resLabel:"Walk-in (buy tickets)", resCls:"walk"},
+    {q:"Green-Wood Cemetery Brooklyn", name:"Green-Wood Cemetery", ig:"https://www.instagram.com/reel/DZz2VLtBkMb/", category:"Attraction", resLabel:"Walk-in (free)", resCls:"walk"},
+    {q:"Isle of Capri restaurant New York", name:"Isle of Capri", ig:"https://www.instagram.com/reel/DZBDoxwBKSD/", category:"Restaurant", resLabel:"Reservation recommended", resCls:"res"},
+    {q:"Villa Charlotte Bronte Bronx New York", name:"Villa Charlotte Brontë", ig:"https://www.instagram.com/reel/DZ2UyAWBVzO/", category:"Landmark", resLabel:"Exterior only", resCls:"walk"},
+    {q:"Poe Cottage Poe Park Bronx New York", name:"Poe Park (Poe Cottage)", ig:"https://www.instagram.com/reel/DZdIhaWRDX1/", category:"Museum", resLabel:"Walk-in (small fee)", resCls:"walk"},
+    {q:"Maman cafe New York", name:"Maman", ig:"https://www.instagram.com/reel/DZLJ3fMJoMa/", category:"Cafe", resLabel:"Walk-in", resCls:"walk"},
+    {q:"Wave Hill Bronx New York", name:"Wave Hill", ig:"https://www.instagram.com/reel/DZXjfVSAYhC/", category:"Garden", resLabel:"Tickets — book ahead", resCls:"res"},
+    {q:"The C Cafe and Wine New York", name:"The C Cafe & Wine", ig:"https://www.instagram.com/reel/DZXjfVSAYhC/", category:"Cafe / Wine", resLabel:"Walk-in", resCls:"walk"},
+    {q:"Roosevelt Island Tramway New York", name:"Roosevelt Island Tram", ig:"https://www.instagram.com/reel/DZXjfVSAYhC/", category:"Attraction", resLabel:"Walk-in (MetroCard)", resCls:"walk"},
+    {q:"Grand Banks oyster bar New York", name:"Grand Banks", ig:"https://www.instagram.com/reel/DZcfYa_uGf4/", category:"Bar / Oyster", resLabel:"Reservation recommended", resCls:"res"},
+    {q:"SeaGlass Carousel Battery Park New York", name:"Battery Park Sea Carousel", ig:"", category:"Attraction", resLabel:"Walk-in (buy tickets)", resCls:"walk"},
+    {q:"The Little Sweet Cafe New York", name:"The Little Sweet Cafe", ig:"", category:"Cafe", resLabel:"Walk-in", resCls:"walk"},
+    {q:"La Caverna Stanton Street New York", name:"La Caverna", ig:"https://www.instagram.com/reel/DZXk9VjOYrq/", category:"Restaurant", resLabel:"Reservation recommended", resCls:"res"},
+    {q:"Polly's Speakeasy New York", name:"Polly's Speakeasy", ig:"https://www.instagram.com/reel/DZ0t2Nmh2wq/", category:"Bar / Speakeasy", resLabel:"Reservation recommended", resCls:"res"},
+    {q:"The Waverly Inn West Village New York", name:"Waverly Inn", ig:"", category:"Restaurant", resLabel:"Reservation needed", resCls:"res"}
+  ];
+</script>
+
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Jost:wght@300;400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+
+<style>
+  :root{
+    --card:#ffffff; --ink:#4a4a6e; --head:#7d80e6; --muted:#b6b3d4;
+    --line:#ececff; --soft:#f7f5ff;
+    --peri:#b3b5ff; --peri-strong:#8f92f0;
+    --pink:#ffc4dd; --pink-strong:#ff9ec4; --pink-text:#e06699;
+    --green:#86dcae; --green-text:#3aa86d;
+    --shadow:0 8px 26px rgba(150,140,200,.14);
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{
+    font-family:'Jost',sans-serif;color:var(--ink);
+    background:linear-gradient(160deg,#f7f7ff,#fdf3f8) fixed;
+    display:flex;flex-direction:column;height:100vh;
+  }
+  header{
+    display:flex;align-items:center;gap:12px;padding:13px 20px;background:var(--card);
+    border-bottom:1px solid var(--line);box-shadow:var(--shadow);z-index:600;flex-wrap:wrap;
+  }
+  .logo{font-family:'Cormorant Garamond',serif;font-size:23px;font-weight:700;color:var(--peri-strong);display:flex;align-items:center;gap:7px;letter-spacing:.3px}
+  .logo .pin{color:var(--peri)}
+  .tagline{color:var(--muted);font-size:13px;margin-right:auto}
+  .auth-pill{display:flex;align-items:center;gap:8px;font-size:12.5px;color:#9b8fd0;background:#f4f0ff;border:1px solid #e7e1ff;border-radius:999px;padding:6px 12px}
+  .dot{width:8px;height:8px;border-radius:50%;background:var(--muted)}
+  .dot.on{background:var(--green)}
+  button{font-family:inherit;cursor:pointer;border:none;border-radius:11px;font-weight:500}
+  .btn{background:var(--peri);color:#fff;padding:9px 14px;font-size:14px;transition:.15s}
+  .btn:hover{filter:brightness(1.04)}
+  .btn.pink{background:var(--pink-strong)}
+  .btn.ghost{background:var(--soft);color:var(--head);border:1px solid var(--line)}
+  .btn.sm{padding:7px 11px;font-size:13px}
+  main{flex:1;display:flex;min-height:0}
+  #map{flex:1.3;min-width:0;background:#eef}
+  aside{width:400px;max-width:44vw;background:var(--card);border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+  .search-wrap{padding:14px;border-bottom:1px solid var(--line)}
+  .search-wrap label{font-family:'Jost';font-size:11px;font-weight:500;color:var(--muted);letter-spacing:.6px;text-transform:uppercase}
+  #searchBox{width:100%;margin-top:6px;padding:11px 13px;border:1px solid #e9e4ff;border-radius:12px;font-size:15px;background:var(--soft);font-family:'Jost'}
+  #searchBox:focus{outline:2px solid var(--peri);border-color:var(--peri)}
+  .results{margin-top:7px}
+  .result{padding:8px 11px;border:1px solid var(--line);border-radius:10px;margin-bottom:5px;font-size:13px;cursor:pointer;background:var(--soft)}
+  .result:hover{background:var(--peri);color:#fff}
+  .result b{font-weight:500}
+  .result small{display:block;color:var(--muted);font-size:11px;margin-top:1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .result:hover small{color:#fff}
+  .filters{display:flex;gap:6px;margin-top:10px;flex-wrap:wrap;align-items:center}
+  .filters select{font-family:'Jost';font-size:13px;font-weight:500;color:var(--head);background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:7px 9px;cursor:pointer}
+  .filters select:focus{outline:2px solid var(--peri)}
+  #rollBtn{margin-left:auto}
+  .hint{font-size:12px;color:var(--muted);margin-top:9px;line-height:1.4}
+  .list{flex:1;overflow:auto;padding:11px 12px}
+  .empty{color:var(--muted);text-align:center;padding:40px 20px;font-size:14px;line-height:1.6}
+  .pin{border:1px solid var(--line);border-radius:14px;padding:12px 13px;margin-bottom:10px;background:var(--card);transition:.15s}
+  .pin:hover{box-shadow:var(--shadow);transform:translateY(-1px)}
+  .pin h3{font-family:'Cormorant Garamond',serif;margin:0 0 1px;font-size:19px;font-weight:600;color:var(--head);letter-spacing:.2px}
+  .pin .addr{font-size:12px;color:var(--muted);margin-bottom:8px}
+  .badge{display:inline-block;font-size:11px;font-weight:500;padding:3px 10px;border-radius:999px;margin-right:5px;margin-bottom:4px}
+  .badge.res{background:#ffe1ee;color:var(--pink-text)}
+  .badge.walk{background:#def7ea;color:var(--green-text)}
+  .badge.unsure{background:#efeefc;color:#8f8cc0}
+  .badge.cat{background:#eeeeff;color:var(--head)}
+  .pin .reel{margin-top:8px;font-size:12px;color:var(--peri-strong);text-decoration:none;font-weight:500;display:inline-flex;align-items:center;gap:4px}
+  .pin .reel:hover{text-decoration:underline}
+  .pin .row{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;align-items:center}
+  .pin input[type=datetime-local]{flex:1;min-width:140px;padding:7px 9px;border:1px solid #e9e4ff;border-radius:9px;font-size:12.5px;background:var(--soft);font-family:'Jost'}
+  .pin .del{background:none;color:var(--muted);font-size:12px;padding:4px}
+  .pin .del:hover{color:var(--pink-text)}
+  .slots{margin-top:2px}
+  .slotnote{font-size:11.5px;color:var(--muted);margin:4px 0}
+  .slot{display:inline-block;font-size:12px;font-weight:500;background:var(--soft);color:var(--head);border:1px solid var(--line);border-radius:9px;padding:6px 10px;margin:0 5px 5px 0;cursor:pointer;font-family:'Jost'}
+  .slot:hover{background:var(--peri);color:#fff;border-color:var(--peri)}
+  .status{font-size:12px;margin-top:6px;min-height:14px}
+  .status.ok{color:var(--green-text)} .status.err{color:var(--pink-text)}
+  .seedbar{padding:10px 14px;border-top:1px solid var(--line);text-align:center}
+  .seedbar a{font-size:12px;color:var(--muted);cursor:pointer;text-decoration:none}
+  .seedbar a:hover{color:var(--peri-strong);text-decoration:underline}
+  .modal-bg{position:fixed;inset:0;background:rgba(120,110,170,.4);display:none;align-items:center;justify-content:center;z-index:1000}
+  .modal{background:var(--card);border-radius:18px;padding:22px;width:min(420px,92vw);box-shadow:var(--shadow)}
+  .modal h2{font-family:'Cormorant Garamond',serif;margin:0 0 4px;font-size:24px;font-weight:600;color:var(--head)}
+  .modal p{color:var(--muted);font-size:13px;margin:0 0 14px;line-height:1.5}
+  .modal .field{margin-bottom:12px}
+  .modal label{font-family:'Jost';display:block;font-size:11px;font-weight:500;color:var(--muted);margin-bottom:4px;letter-spacing:.5px;text-transform:uppercase}
+  .modal input{width:100%;padding:10px;border:1px solid #e9e4ff;border-radius:10px;font-size:14px;background:var(--soft);font-family:'Jost'}
+  .modal .actions{display:flex;gap:8px;justify-content:flex-end;margin-top:6px}
+  .studyrow{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 11px;border:1px solid var(--line);border-radius:11px;margin-bottom:7px;font-size:13.5px;font-weight:500;color:var(--ink)}
+  #studyList{max-height:50vh;overflow:auto;margin-bottom:6px}
+  .key-warn{background:#fff4fa;border:1px solid #ffd5e9;color:var(--pink-text);padding:10px 14px;font-size:13px;text-align:center}
+  @media(max-width:760px){
+    main{flex-direction:column}
+    aside{width:100%;max-width:none;border-left:none;border-top:1px solid var(--line);height:50%}
+    #map{height:50%}
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo"><i class="ti ti-map-pin pin"></i> Mary's &amp; Sophie's Hangout Tracker 🌸</div>
+  <div class="tagline">saw it on the 'gram → pin it → schedule it</div>
+  <button class="btn ghost sm" id="studyBtn"><i class="ti ti-books"></i> Study sessions</button>
+  <div class="auth-pill"><span class="dot" id="authDot"></span><span id="authText">Calendar: not connected</span></div>
+  <button class="btn sm" id="authBtn">Connect Google Calendar</button>
+</header>
+
+<div class="key-warn" id="keyWarn" style="display:none">
+  🌸 Add your free Google <b>OAuth Client ID</b> in the CONFIG section at the top of this file to enable calendar scheduling. The map already works.
+</div>
+
+<main>
+  <div id="map"></div>
+  <aside>
+    <div class="search-wrap">
+      <label for="searchBox">add a place</label>
+      <input id="searchBox" type="text" placeholder="search a restaurant, cafe, garden…" autocomplete="off" />
+      <div class="results" id="searchResults"></div>
+      <div class="filters">
+        <select id="fRes" aria-label="Filter by booking">
+          <option value="all">All bookings</option>
+          <option value="res">Book ahead</option>
+          <option value="walk">Walk-in</option>
+          <option value="unsure">Call / maybe</option>
+        </select>
+        <select id="fType" aria-label="Filter by type">
+          <option value="all">All types</option>
+          <option value="cafe">Cafes</option>
+          <option value="restaurant">Restaurants / brunch</option>
+          <option value="bar">Bars / nightlife</option>
+          <option value="nature">Nature / gardens</option>
+          <option value="culture">Culture / sights</option>
+          <option value="shopping">Shopping</option>
+          <option value="other">Other</option>
+        </select>
+        <button class="btn pink sm" id="rollBtn">🎲 Surprise us</button>
+      </div>
+      <div class="hint">Type a place, pick a result to drop a pin. Paste the reel link when prompted.</div>
+    </div>
+    <div class="list" id="list">
+      <div class="empty" id="empty">Getting your spots ready… 🌷</div>
+    </div>
+    <div class="seedbar"><a id="reseed">↻ reload Mary's starter list</a></div>
+  </aside>
+</main>
+
+<div class="modal-bg" id="modalBg">
+  <div class="modal">
+    <h2 id="mTitle">Pin this spot</h2>
+    <p id="mSub"></p>
+    <div class="field">
+      <label>Reel link (optional)</label>
+      <input id="mTiktok" type="text" placeholder="https://www.instagram.com/reel/…" />
+    </div>
+    <div class="field">
+      <label>Note (optional)</label>
+      <input id="mNote" type="text" placeholder="e.g. get the matcha, go before 11am…" />
+    </div>
+    <div class="actions">
+      <button class="btn ghost" id="mCancel">Cancel</button>
+      <button class="btn pink" id="mSave">Pin it 🌸</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-bg" id="studyBg">
+  <div class="modal" style="width:min(460px,94vw)">
+    <h2>📚 Recurring study sessions</h2>
+    <p id="studySub"></p>
+    <div id="studyList"></div>
+    <div class="actions"><button class="btn ghost" id="studyClose">Close</button></div>
+  </div>
+</div>
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.0.0/dist/tabler-icons.min.css">
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+
+<script>
+/* ---------------- state + persistence ---------------- */
+const STORE_KEY = "pinit_pins_v3";
+let pins = load();
+let map, markers = {};
+let dbRef = null, useCloud = false, cloudReady = false;
+let pendingPlace = null;
+let tokenClient = null, accessToken = null, pendingScheduleId = null;
+let filterRes = "all", filterType = "all";
+
+function load(){ try{return JSON.parse(localStorage.getItem(STORE_KEY))||[]}catch(e){return[]} }
+function save(){
+  if(useCloud && dbRef){ dbRef.set(pins); }
+  else { localStorage.setItem(STORE_KEY, JSON.stringify(pins)); }
+}
+function initCloud(){
+  useCloud = !!FIREBASE.databaseURL && !FIREBASE.databaseURL.includes("PASTE");
+  if(!useCloud) return;
+  try{ firebase.initializeApp(FIREBASE); dbRef=firebase.database().ref("pins"); }
+  catch(e){ console.warn("Firebase init failed, using local storage:",e); useCloud=false; }
+}
+function attachCloud(){
+  dbRef.on("value", snap=>{
+    const val=snap.val();
+    const incoming = Array.isArray(val) ? val.filter(Boolean) : (val ? Object.values(val) : []);
+    if(!cloudReady){ cloudReady=true; if(!incoming.length){ seedStarterList(); return; } }
+    if(JSON.stringify(incoming)===JSON.stringify(pins)) return;
+    pins=incoming; renderAll();
+  });
+}
+function uid(){ return Date.now().toString(36)+Math.random().toString(36).slice(2,6); }
+function esc(s){ return (s||"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+
+/* ---------------- OpenStreetMap search (Nominatim) ---------------- */
+async function nominatim(q){
+  const url=`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&countrycodes=us&viewbox=${CONFIG.NYC_VIEWBOX}&bounded=0&q=${encodeURIComponent(q)}`;
+  const r=await fetch(url,{headers:{"Accept-Language":"en-US"}});
+  return r.json();
+}
+function placeName(p){ return p.name || (p.display_name||"").split(",")[0]; }
+function guessFromOSM(cls,type){
+  const t=type||"", c=cls||"";
+  if(t==="restaurant") return {category:"Restaurant",label:"Maybe — call ahead",cls:"unsure"};
+  if(t==="cafe") return {category:"Cafe",label:"Walk-in",cls:"walk"};
+  if(t==="bar"||t==="pub"||t==="nightclub") return {category:"Bar / Nightlife",label:"Walk-in (table? call)",cls:"unsure"};
+  if(t==="fast_food") return {category:"Takeout",label:"Walk-in",cls:"walk"};
+  if(c==="leisure"&&(t==="park"||t==="garden")) return {category:"Park / Garden",label:"Walk-in (free)",cls:"walk"};
+  if(c==="tourism") return {category:"Attraction",label:"Walk-in",cls:"walk"};
+  if(c==="shop") return {category:"Shopping",label:"Walk-in",cls:"walk"};
+  return {category:"Spot",label:"Walk-in",cls:"walk"};
+}
+
+/* ---------------- availability ---------------- */
+const MY_FREE = { 0:[[9,22]], 1:[[12,14.5]], 2:[], 3:[], 4:[[17.5,22]], 5:[[14.5,22]], 6:[[9,22]] };
+const MY_STUDY = { 0:[], 1:[[7,8],[10.5,12]], 2:[[8,9.92],[10.5,12],[13,16]], 3:[[7,8],[10.5,12],[13,14.5]], 4:[[8,12],[13,14.5]], 5:[[8,9.92]], 6:[] };
+const MARY_FREE = null;   // Mary's free windows — fill to make hangout times mutual
+const MARY_AVAIL = null;  // Mary's free+study windows — fill to make study overlaps mutual
+const DAYS = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+
+function mergeIntervals(arr){
+  if(!arr.length) return [];
+  const s=arr.slice().sort((a,b)=>a[0]-b[0]), out=[s[0].slice()];
+  for(let i=1;i<s.length;i++){ const L=out[out.length-1];
+    if(s[i][0]<=L[1]) L[1]=Math.max(L[1],s[i][1]); else out.push(s[i].slice()); }
+  return out;
+}
+function myAvail(day){ return mergeIntervals([...(MY_FREE[day]||[]), ...(MY_STUDY[day]||[])]); }
+function fmtHr(h){ let hr=Math.floor(h), mn=Math.round((h%1)*60), ap=hr>=12?"PM":"AM", hh=hr%12||12; return `${hh}:${String(mn).padStart(2,"0")} ${ap}`; }
+function toLocalInput(dt){ const p=n=>String(n).padStart(2,"0"); return `${dt.getFullYear()}-${p(dt.getMonth()+1)}-${p(dt.getDate())}T${p(dt.getHours())}:${p(dt.getMinutes())}`; }
+
+function suggestSlots(durHrs, max=6){
+  const res=[], now=new Date();
+  for(let d=0; d<21 && res.length<max; d++){
+    const day=new Date(); day.setDate(now.getDate()+d);
+    let wins = MARY_FREE ? intersect(MY_FREE[day.getDay()]||[], MARY_FREE[day.getDay()]||[]) : (MY_FREE[day.getDay()]||[]);
+    let perDay=0;
+    for(const [s,e] of wins){
+      for(let t=s; t+durHrs<=e+1e-6 && perDay<2 && res.length<max; t+=Math.max(2,durHrs)){
+        const dt=new Date(day); dt.setHours(Math.floor(t),Math.round((t%1)*60),0,0);
+        if(dt>now){ res.push(dt); perDay++; }
+      }
+    }
+  }
+  return res;
+}
+function intersect(a,b){ const out=[]; a.forEach(([s1,e1])=>b.forEach(([s2,e2])=>{const s=Math.max(s1,s2),e=Math.min(e1,e2); if(e-s>=0.5) out.push([s,e]);})); return out; }
+function fmtSlot(dt){ return dt.toLocaleString([], {weekday:"short",month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}); }
+
+function showSlots(id){
+  const box=document.getElementById("slots-"+id);
+  if(box.dataset.open==="1"){ box.innerHTML=""; box.dataset.open="0"; return; }
+  const slots=suggestSlots(CONFIG.EVENT_HOURS,6);
+  const who = MARY_FREE ? "you + Mary are both free" : "you're free (add Mary's schedule for mutual)";
+  if(!slots.length){ box.innerHTML='<div class="slotnote">No free windows in the next 3 weeks.</div>'; box.dataset.open="1"; return; }
+  box.innerHTML='<div class="slotnote">When '+who+':</div>'+slots.map((dt,i)=>`<button class="slot" data-i="${i}">${fmtSlot(dt)}</button>`).join("");
+  box.dataset.open="1";
+  box.querySelectorAll(".slot").forEach(s=>s.onclick=()=>{
+    const dt=slots[+s.dataset.i], inp=document.querySelector(`[data-when="${id}"]`);
+    inp.value=toLocalInput(dt); pins.find(p=>p.id===id).when=inp.value; save();
+    flash(document.getElementById("status-"+id),"Time set ✓ — hit Add to drop it on your calendar.","ok");
+    box.innerHTML=""; box.dataset.open="0";
+  });
+}
+
+/* study sessions */
+function weeklyOverlaps(minHrs){
+  const out=[];
+  for(let day=0; day<7; day++){
+    let wins=myAvail(day);
+    if(MARY_AVAIL){
+      const m=mergeIntervals([...(MARY_AVAIL[day]||[])]), ix=[];
+      wins.forEach(([s1,e1])=>m.forEach(([s2,e2])=>{const s=Math.max(s1,s2),e=Math.min(e1,e2); if(e-s>=minHrs) ix.push([s,e]);}));
+      wins=ix;
+    } else wins=wins.filter(([s,e])=>e-s>=minHrs);
+    wins.forEach(([s,e])=>out.push({day,start:s,end:e}));
+  }
+  return out;
+}
+function nextWeekday(targetDay,hr){
+  const now=new Date(), d=new Date();
+  d.setDate(now.getDate()+((targetDay-now.getDay()+7)%7));
+  d.setHours(Math.floor(hr),Math.round((hr%1)*60),0,0);
+  if(d<=now) d.setDate(d.getDate()+7);
+  return d;
+}
+let pendingStudy=null;
+function openStudy(){
+  const wins=weeklyOverlaps(1.5);
+  document.getElementById("studySub").textContent = MARY_AVAIL
+    ? "Weekly windows when you're both free to co-work — pick any to repeat every week."
+    : "Weekly windows when YOU could study (send Mary's schedule to make these mutual). Pick any to repeat weekly.";
+  const list=document.getElementById("studyList");
+  if(!wins.length){ list.innerHTML='<p style="color:var(--muted);font-size:13px">No overlapping windows found.</p>'; }
+  else list.innerHTML=wins.map(w=>{
+    const dur=Math.min(CONFIG.EVENT_HOURS, w.end-w.start);
+    return `<div class="studyrow"><span>${DAYS[w.day]} ${fmtHr(w.start)}–${fmtHr(w.start+dur)}</span>
+      <button class="btn pink sm" data-book="${w.day}" data-st="${w.start}">Make weekly ↻</button></div>`;
+  }).join("");
+  list.querySelectorAll("[data-book]").forEach(b=>b.onclick=()=>bookStudy(+b.dataset.book,parseFloat(b.dataset.st)));
+  document.getElementById("studyBg").style.display="flex";
+}
+async function bookStudy(day,startHr){
+  if(!accessToken){
+    if(!tokenClient){ alert("Add your OAuth Client ID in CONFIG first."); return; }
+    pendingStudy={day,startHr}; tokenClient.requestAccessToken({prompt:""}); return;
+  }
+  const loc=prompt("Where are you two studying? (library / cafe)","")||"";
+  const start=nextWeekday(day,startHr), end=new Date(start.getTime()+CONFIG.EVENT_HOURS*3600*1000);
+  const tz=Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const body={summary:"📚 Study w/ Mary"+(loc?" @ "+loc:""), location:loc,
+    recurrence:["RRULE:FREQ=WEEKLY"], description:"Recurring co-study session · Hangout Tracker 💕",
+    start:{dateTime:start.toISOString(),timeZone:tz}, end:{dateTime:end.toISOString(),timeZone:tz}};
+  try{
+    const r=await fetch("https://www.googleapis.com/calendar/v3/calendars/primary/events",
+      {method:"POST",headers:{Authorization:"Bearer "+accessToken,"Content-Type":"application/json"},body:JSON.stringify(body)});
+    const d=await r.json();
+    alert(d.id ? `Added! Weekly study every ${DAYS[day]} at ${fmtHr(startHr)} 📚` : "Couldn't add: "+((d.error&&d.error.message)||"error"));
+  }catch(e){ alert("Network error adding event."); }
+}
+
+/* ---------------- map init ---------------- */
+function initMap(){
+  map = L.map("map",{zoomControl:true}).setView([CONFIG.DEFAULT_CENTER.lat,CONFIG.DEFAULT_CENTER.lng], CONFIG.DEFAULT_ZOOM);
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"© OpenStreetMap contributors"}).addTo(map);
+  setTimeout(()=>map.invalidateSize(),200);
+
+  const input=document.getElementById("searchBox"), results=document.getElementById("searchResults");
+  let timer;
+  input.addEventListener("input",()=>{
+    clearTimeout(timer); const q=input.value.trim();
+    if(q.length<3){ results.innerHTML=""; return; }
+    timer=setTimeout(()=>runSearch(q,results),450);
+  });
+
+  if(useCloud && dbRef){ attachCloud(); }
+  else if(!pins.length) seedStarterList(); else renderAll();
+}
+async function runSearch(q,results){
+  results.innerHTML='<div class="result">Searching…</div>';
+  try{
+    const res=await nominatim(q);
+    if(!res.length){ results.innerHTML='<div class="result">No matches — try adding the neighborhood.</div>'; return; }
+    results.innerHTML=res.map((r,i)=>`<div class="result" data-i="${i}"><b>${esc(placeName(r))}</b><small>${esc(r.display_name)}</small></div>`).join("");
+    results.querySelectorAll(".result").forEach(el=>el.onclick=()=>{
+      openPinModal(res[+el.dataset.i]);
+      document.getElementById("searchBox").value=""; results.innerHTML="";
+    });
+  }catch(e){ results.innerHTML='<div class="result">Search error — try again.</div>'; }
+}
+
+/* ---------------- seed Mary's list ---------------- */
+function seedStarterList(force){
+  if(force){ pins=[]; save(); }
+  const empty=document.getElementById("empty");
+  empty.style.display="block";
+  let i=0;
+  (function next(){
+    empty.textContent=`Loading Mary's starter list… ${i}/${SEED.length} 🌷`;
+    if(i>=SEED.length){ save(); renderAll(); map.setView([CONFIG.DEFAULT_CENTER.lat,CONFIG.DEFAULT_CENTER.lng],CONFIG.DEFAULT_ZOOM); return; }
+    const s=SEED[i++];
+    nominatim(s.q).then(res=>{
+      if(res && res[0]){
+        pins.push({id:uid(),name:s.name,address:res[0].display_name||"",
+          lat:+res[0].lat,lng:+res[0].lon,
+          category:s.category,resLabel:s.resLabel,resCls:s.resCls,tiktok:s.ig||"",note:"",when:""});
+      }
+      setTimeout(next,1100); // Nominatim: max ~1 request/sec
+    }).catch(()=>setTimeout(next,1100));
+  })();
+}
+
+/* ---------------- modal flow ---------------- */
+function openPinModal(place){
+  pendingPlace=place;
+  document.getElementById("mTitle").textContent=placeName(place)||"Pin this spot";
+  document.getElementById("mSub").textContent=place.display_name||"";
+  document.getElementById("mTiktok").value="";
+  document.getElementById("mNote").value="";
+  document.getElementById("modalBg").style.display="flex";
+  document.getElementById("mTiktok").focus();
+}
+function closeModal(){ document.getElementById("modalBg").style.display="none"; pendingPlace=null; }
+document.getElementById("mCancel").onclick=closeModal;
+document.getElementById("modalBg").onclick=e=>{ if(e.target.id==="modalBg") closeModal(); };
+document.getElementById("mSave").onclick=()=>{
+  if(!pendingPlace) return;
+  const p=pendingPlace, g=guessFromOSM(p.class,p.type);
+  pins.unshift({id:uid(),name:placeName(p),address:p.display_name||"",lat:+p.lat,lng:+p.lon,
+    category:g.category,resLabel:g.label,resCls:g.cls,
+    tiktok:document.getElementById("mTiktok").value.trim(),
+    note:document.getElementById("mNote").value.trim(),when:""});
+  save(); closeModal(); renderAll();
+  map.setView([pins[0].lat,pins[0].lng],14);
+};
+
+/* ---------------- filters + reseed ---------------- */
+document.getElementById("fRes").onchange=e=>{ filterRes=e.target.value; renderAll(); };
+document.getElementById("fType").onchange=e=>{ filterType=e.target.value; renderAll(); };
+document.getElementById("rollBtn").onclick=rollDie;
+function typeGroup(cat){
+  const c=(cat||"").toLowerCase();
+  if(c.includes("cafe")||c.includes("bistro")||c.includes("wine")) return "cafe";
+  if(c.includes("bar")||c.includes("speakeasy")||c.includes("nightlife")) return "bar";
+  if(c.includes("restaurant")||c.includes("brunch")) return "restaurant";
+  if(c.includes("garden")||c.includes("park")||c.includes("nature")) return "nature";
+  if(c.includes("museum")||c.includes("cinema")||c.includes("attraction")||c.includes("landmark")||c.includes("castle")) return "culture";
+  if(c.includes("shop")) return "shopping";
+  return "other";
+}
+function filtered(){ return pins.filter(p=>(filterRes==="all"||p.resCls===filterRes)&&(filterType==="all"||typeGroup(p.category)===filterType)); }
+function rollDie(){
+  const pool=filtered();
+  if(!pool.length){ alert("No spots match those filters — loosen them and roll again 🎲"); return; }
+  const pin=pool[Math.floor(Math.random()*pool.length)];
+  map.setView([pin.lat,pin.lng],15);
+  if(markers[pin.id]) markers[pin.id].openPopup();
+  const c=document.getElementById("card-"+pin.id);
+  if(c){ c.scrollIntoView({behavior:"smooth",block:"center"}); c.style.boxShadow="0 0 0 3px var(--peri)"; setTimeout(()=>{c.style.boxShadow="";},1600); }
+}
+document.getElementById("reseed").onclick=()=>{
+  if(confirm("Reload Mary's starter list? Takes ~30s (your custom pins stay).")) seedStarterList();
+};
+
+/* ---------------- rendering ---------------- */
+function renderAll(){
+  Object.values(markers).forEach(m=>map.removeLayer(m)); markers={};
+  const shown=filtered();
+  shown.forEach(addMarker);
+
+  const list=document.getElementById("list"), empty=document.getElementById("empty");
+  list.querySelectorAll(".pin").forEach(n=>n.remove());
+  empty.style.display = shown.length ? "none" : "block";
+  if(!shown.length) empty.textContent = pins.length ? "No spots in this filter." : "No pins yet 🌷 search a place above.";
+
+  shown.forEach(pin=>{
+    const el=document.createElement("div"); el.className="pin"; el.id="card-"+pin.id;
+    el.innerHTML=`
+      <h3>${esc(pin.name)}</h3>
+      <div class="addr">${esc(pin.address)}</div>
+      <div>
+        <span class="badge ${pin.resCls}">${esc(pin.resLabel)}</span>
+        <span class="badge cat">${esc(pin.category)}</span>
+      </div>
+      ${pin.note?`<div class="addr" style="margin-top:8px">📝 ${esc(pin.note)}</div>`:""}
+      ${pin.tiktok?`<a class="reel" href="${esc(pin.tiktok)}" target="_blank" rel="noopener"><i class="ti ti-brand-instagram"></i> watch the reel</a>`:""}
+      <div class="row">
+        <input type="datetime-local" value="${pin.when||""}" data-when="${pin.id}">
+        <button class="btn sm" data-find="${pin.id}"><i class="ti ti-sparkles"></i> Find a time</button>
+        <button class="btn pink sm" data-cal="${pin.id}"><i class="ti ti-calendar"></i> Add</button>
+      </div>
+      <div class="slots" id="slots-${pin.id}"></div>
+      <div class="row" style="justify-content:space-between">
+        <button class="btn ghost sm" data-focus="${pin.id}">Show on map</button>
+        <button class="del" data-del="${pin.id}">delete</button>
+      </div>
+      <div class="status" id="status-${pin.id}"></div>`;
+    list.appendChild(el);
+  });
+
+  list.querySelectorAll("[data-when]").forEach(i=>i.onchange=e=>{ pins.find(p=>p.id===e.target.dataset.when).when=e.target.value; save(); });
+  list.querySelectorAll("[data-cal]").forEach(b=>b.onclick=e=>scheduleEvent(e.currentTarget.dataset.cal));
+  list.querySelectorAll("[data-find]").forEach(b=>b.onclick=e=>showSlots(e.currentTarget.dataset.find));
+  list.querySelectorAll("[data-del]").forEach(b=>b.onclick=e=>{ pins=pins.filter(p=>p.id!==e.target.dataset.del); save(); renderAll(); });
+  list.querySelectorAll("[data-focus]").forEach(b=>b.onclick=e=>{
+    const pin=pins.find(p=>p.id===e.target.dataset.focus);
+    map.setView([pin.lat,pin.lng],15); markers[pin.id] && markers[pin.id].openPopup();
+  });
+}
+function addMarker(pin){
+  const color = pin.resCls==="res" ? "#ff9ec4" : pin.resCls==="walk" ? "#86dcae" : "#b3b5ff";
+  const m=L.circleMarker([pin.lat,pin.lng],{radius:9,fillColor:color,fillOpacity:1,color:"#fff",weight:2}).addTo(map);
+  m.bindPopup(`<b style="font-size:14px">${esc(pin.name)}</b><br><span style="color:#9b8fd0">${esc(pin.category)} · ${esc(pin.resLabel)}</span>`);
+  m.on("click",()=>{ const c=document.getElementById("card-"+pin.id); if(c) c.scrollIntoView({behavior:"smooth",block:"center"}); });
+  markers[pin.id]=m;
+}
+
+/* ---------------- Google Calendar (free, no card) ---------------- */
+function initAuth(){
+  if(!window.google||!google.accounts){ setTimeout(initAuth,400); return; }
+  if(CONFIG.OAUTH_CLIENT_ID.includes("PASTE")) return;
+  tokenClient=google.accounts.oauth2.initTokenClient({
+    client_id:CONFIG.OAUTH_CLIENT_ID, scope:"https://www.googleapis.com/auth/calendar.events",
+    callback:(resp)=>{ if(resp.error){setAuth(false);return;} accessToken=resp.access_token; setAuth(true);
+      if(pendingScheduleId){const id=pendingScheduleId;pendingScheduleId=null;scheduleEvent(id);}
+      if(pendingStudy){const s=pendingStudy;pendingStudy=null;bookStudy(s.day,s.startHr);} }
+  });
+}
+function setAuth(on){
+  document.getElementById("authDot").className="dot"+(on?" on":"");
+  document.getElementById("authText").textContent=on?"Calendar: connected":"Calendar: not connected";
+  document.getElementById("authBtn").textContent=on?"Reconnect":"Connect Google Calendar";
+}
+document.getElementById("studyBtn").onclick=openStudy;
+document.getElementById("studyClose").onclick=()=>document.getElementById("studyBg").style.display="none";
+document.getElementById("studyBg").onclick=e=>{ if(e.target.id==="studyBg") document.getElementById("studyBg").style.display="none"; };
+document.getElementById("authBtn").onclick=()=>{
+  if(!tokenClient){ alert("Add your OAuth Client ID in CONFIG first (free, no credit card)."); return; }
+  tokenClient.requestAccessToken({prompt:accessToken?"":"consent"});
+};
+async function scheduleEvent(id){
+  const pin=pins.find(p=>p.id===id), statusEl=document.getElementById("status-"+id);
+  if(!pin.when){ flash(statusEl,"Pick a date & time first.","err"); return; }
+  if(!accessToken){ pendingScheduleId=id;
+    if(!tokenClient){flash(statusEl,"Add OAuth Client ID in CONFIG.","err");return;}
+    tokenClient.requestAccessToken({prompt:""}); return; }
+  const start=new Date(pin.when), end=new Date(start.getTime()+CONFIG.EVENT_HOURS*3600*1000);
+  const tz=Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const body={summary:`🌸 ${pin.name}`,location:pin.address,
+    description:[pin.note?`Note: ${pin.note}`:"",pin.tiktok?`Reel: ${pin.tiktok}`:"",`Reservation: ${pin.resLabel}`,"via Mary's & Sophie's Hangout Tracker 💕"].filter(Boolean).join("\n"),
+    start:{dateTime:start.toISOString(),timeZone:tz}, end:{dateTime:end.toISOString(),timeZone:tz}};
+  flash(statusEl,"Adding to your calendar…","");
+  try{
+    const r=await fetch("https://www.googleapis.com/calendar/v3/calendars/primary/events",
+      {method:"POST",headers:{Authorization:"Bearer "+accessToken,"Content-Type":"application/json"},body:JSON.stringify(body)});
+    const data=await r.json();
+    if(data.id){ flash(statusEl,"✓ Added! ","ok");
+      if(data.htmlLink) statusEl.innerHTML+=`<a href="${data.htmlLink}" target="_blank" rel="noopener" style="color:var(--green-text)">open event</a>`;
+    } else flash(statusEl,"Couldn't add: "+((data.error&&data.error.message)||"error"),"err");
+  }catch(e){ flash(statusEl,"Network error adding event.","err"); }
+}
+function flash(el,msg,cls){ el.className="status "+(cls||""); el.textContent=msg; }
+
+/* ---------------- boot ---------------- */
+function boot(){
+  if(CONFIG.OAUTH_CLIENT_ID.includes("PASTE")) document.getElementById("keyWarn").style.display="block";
+  initCloud();
+  if(window.L) initMap(); else window.addEventListener("load",initMap);
+  initAuth();
+}
+boot();
+</script>
+</body>
+</html>
